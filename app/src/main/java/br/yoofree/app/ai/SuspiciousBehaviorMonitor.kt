@@ -44,7 +44,7 @@ class SuspiciousBehaviorMonitor(
     )
 
     private data class PersonState(
-        var firstSeenAt: Long,
+        var insideSinceAt: Long?,
         var lastSeenAt: Long,
         var insideZone: Boolean,
         var longStayAlerted: Boolean = false,
@@ -66,7 +66,7 @@ class SuspiciousBehaviorMonitor(
             val inside = zone.contains(observation.x, observation.y)
             val state = people[observation.personId]
             if (state == null) {
-                people[observation.personId] = PersonState(now, now, inside).also {
+                people[observation.personId] = PersonState(if (inside) now else null, now, inside).also {
                     if (inside) it.entries.addLast(now)
                 }
                 continue
@@ -75,13 +75,19 @@ class SuspiciousBehaviorMonitor(
             // Si el tracker reaparece tras una interrupcion larga, no sumar
             // el tiempo ausente como permanencia frente a la camara.
             if (now - state.lastSeenAt > MAX_TRACK_GAP_MILLIS || now < state.lastSeenAt) {
-                state.firstSeenAt = now
+                state.insideSinceAt = if (inside) now else null
                 state.longStayAlerted = false
                 state.insideZone = inside
                 state.entries.clear()
                 if (inside) state.entries.addLast(now)
             } else {
-                if (inside && !state.insideZone) state.entries.addLast(now)
+                if (inside && !state.insideZone) {
+                    state.entries.addLast(now)
+                    state.insideSinceAt = now
+                    state.longStayAlerted = false
+                } else if (!inside) {
+                    state.insideSinceAt = null
+                }
                 state.insideZone = inside
             }
             state.lastSeenAt = now
@@ -90,7 +96,8 @@ class SuspiciousBehaviorMonitor(
                 now - state.entries.first() > approachWindowMillis
             ) state.entries.removeFirst()
 
-            if (!state.longStayAlerted && inside && now - state.firstSeenAt >= longStayMillis) {
+            val insideSince = state.insideSinceAt
+            if (!state.longStayAlerted && inside && insideSince != null && now - insideSince >= longStayMillis) {
                 if (emitAllowed(state, AlertType.LONG_STAY, now)) {
                     alerts += Alert(
                         observation.personId, AlertType.LONG_STAY, now,
