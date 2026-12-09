@@ -121,6 +121,11 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         session?.ptz(invertPtz(command))
     }
 
+    /** Fala pelo alto-falante Yoosee; requer sesión de cámara conectada. */
+    fun announceCameraVoice(phrase: String = "Sonría para la foto") {
+        session?.announce(phrase)
+    }
+
     /**
      * Botao PTZ pressionado (issue #29): o comando sai no toque e repete
      * enquanto o dedo fica no botao — movimento continuo, em vez de um
