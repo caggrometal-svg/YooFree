@@ -84,6 +84,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                 val observations = detector.detect(bitmap, now).map {
                     SuspiciousBehaviorMonitor.Observation(it.id, it.centerX, it.centerY, now)
                 }
+                behaviorMonitor.advanceTime(now)
                 val alerts = behaviorMonitor.observe(observations)
                 if (alerts.isNotEmpty()) {
                     alerts.forEach { alert ->
