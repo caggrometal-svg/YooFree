@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import br.yoofree.app.net.LanScanner
 import br.yoofree.app.ai.PersonFrameDetector
+import br.yoofree.app.ai.AiEventStore
 import br.yoofree.app.ai.SuspiciousBehaviorMonitor
 import java.util.concurrent.Executors
 
@@ -40,6 +41,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     var aiEnabled by mutableStateOf(true)
     var aiStatus by mutableStateOf("IA local activa")
     var aiLastAlert by mutableStateOf("")
+    var aiEvents by mutableStateOf(listOf<String>())
 
     /** Câmera de cabeça pra baixo: inverte os comandos PTZ. */
     var ptzInvert by mutableStateOf(false)
@@ -56,6 +58,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private var textureView: TextureView? = null
     private val aiExecutor = Executors.newSingleThreadExecutor()
     private var personDetector: PersonFrameDetector? = null
+    private val aiEventStore by lazy { AiEventStore(getApplication()) }
     private val behaviorMonitor = SuspiciousBehaviorMonitor(
         zone = SuspiciousBehaviorMonitor.NormalizedZone(0.25f, 0.20f, 0.75f, 0.95f),
         longStayMillis = 30_000L,
@@ -80,11 +83,16 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                     SuspiciousBehaviorMonitor.Observation(it.id, it.centerX, it.centerY, now)
                 }
                 val alerts = behaviorMonitor.observe(observations)
-                if (alerts.isNotEmpty()) main.post {
+                if (alerts.isNotEmpty()) {
                     alerts.forEach { alert ->
-                        aiLastAlert = alert.voicePhrase
-                        aiStatus = "Persona detectada: ${alert.type.name}"
-                        session?.announce(alert.voicePhrase)
+                        val image = aiEventStore.record(bitmap, alert)
+                        val line = "${java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(alert.timestampMillis))} · ${alert.type.name}"
+                        main.post {
+                            aiLastAlert = alert.voicePhrase
+                            aiStatus = "Persona detectada: ${alert.type.name}"
+                            aiEvents = (listOf(line + (if (image != null) " · captura guardada" else "")) + aiEvents).take(20)
+                            session?.announce(alert.voicePhrase)
+                        }
                     }
                 }
             } catch (error: Exception) {
