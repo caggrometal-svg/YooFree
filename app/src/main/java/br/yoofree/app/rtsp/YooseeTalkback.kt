@@ -35,10 +35,10 @@ class YooseeTalkback(
             s.connect(InetSocketAddress(host, port), connectTimeoutMs)
             s.soTimeout = connectTimeoutMs
             val request = (
-                "USER_CMD_SET rtsp://$host/onvif0 RTSP/1.0\\r\\n" +
-                    "CSeq: 8\\r\\n" +
-                    "Content-length: strlen(Content-type)\\r\\n" +
-                    "Content-type: AudioCtlCmd:OPEN\\r\\n\\r\\n"
+                "USER_CMD_SET rtsp://$host/onvif0 RTSP/1.0\r\n" +
+                    "CSeq: 8\r\n" +
+                    "Content-length: strlen(Content-type)\r\n" +
+                    "Content-type: AudioCtlCmd:OPEN\r\n\r\n"
                 ).toByteArray(Charsets.US_ASCII)
             s.getOutputStream().write(request)
             s.getOutputStream().flush()
@@ -96,10 +96,10 @@ class YooseeTalkback(
         if (s != null) {
             runCatching {
                 val request = (
-                    "USER_CMD_SET rtsp://$host/onvif1 RTSP/1.0\\r\\n" +
-                        "CSeq: 10\\r\\n" +
-                        "Content-length: strlen(Content-type)\\r\\n" +
-                        "Content-type: AudioCtlCmd:CLOSE\\r\\n\\r\\n"
+                    "USER_CMD_SET rtsp://$host/onvif1 RTSP/1.0\r\n" +
+                        "CSeq: 10\r\n" +
+                        "Content-length: strlen(Content-type)\r\n" +
+                        "Content-type: AudioCtlCmd:CLOSE\r\n\r\n"
                     ).toByteArray(Charsets.US_ASCII)
                 s.getOutputStream().write(request)
                 s.getOutputStream().flush()
