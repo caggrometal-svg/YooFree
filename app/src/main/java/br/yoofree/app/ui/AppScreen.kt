@@ -829,6 +829,14 @@ private fun ControlDock(vm: CameraViewModel) {
                         onClick = { vm.cycleRotation() },
                     )
                 }
+                OutlinedButton(
+                    onClick = { vm.announceCameraVoice("Sonría para la foto") },
+                    enabled = vm.connected,
+                    shape = CircleShape,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text("Probar voz")
+                }
             }
         }
     }
