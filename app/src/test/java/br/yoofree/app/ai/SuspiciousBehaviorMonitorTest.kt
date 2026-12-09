@@ -33,6 +33,15 @@ class SuspiciousBehaviorMonitorTest {
         assertTrue(monitor.observe(listOf(obs(20_000, 0.5f, 0.5f))).isEmpty())
     }
 
+
+    @Test fun expiresPeopleWhenFramesContainNoDetections() {
+        val monitor = SuspiciousBehaviorMonitor(zone)
+        monitor.observe(listOf(obs(1_000, 0.5f, 0.5f)))
+        monitor.advanceTime(12_001)
+        // Reappearance starts a fresh identity state; it cannot inherit old stay time.
+        assertTrue(monitor.observe(listOf(obs(12_002, 0.5f, 0.5f))).isEmpty())
+    }
+
     private fun obs(time: Long, x: Float, y: Float) =
         SuspiciousBehaviorMonitor.Observation("person-1", x, y, time)
 }
