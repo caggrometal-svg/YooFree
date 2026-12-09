@@ -495,7 +495,13 @@ private fun VideoSurface(
     rounded: Boolean = true,
     onSingleTap: (() -> Unit)? = null,
     onSurfaceReady: (Boolean) -> Unit,
-) {
+ ) {
+    LaunchedEffect(vm.connected, vm.streaming) {
+        while (vm.connected && vm.streaming) {
+            vm.analyzeCurrentFrame()
+            delay(1_000L)
+        }
+    }
     val shape = if (rounded) RoundedCornerShape(28.dp) else RectangleShape
     Box(
         modifier = modifier
@@ -529,6 +535,7 @@ private fun VideoSurface(
                 },
             factory = { ctx ->
                 TextureView(ctx).apply {
+                    vm.setTextureView(this)
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                         override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                             onSurfaceReady(true)
@@ -538,6 +545,7 @@ private fun VideoSurface(
                         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
 
                         override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                            vm.setTextureView(null)
                             // NAO libera o codec aqui: na rotacao/recomposicao o
                             // TextureView destroi o antigo ANTES de publicar o novo;
                             // se matarmos o decoder nesse instante, a tela fica preta
@@ -837,6 +845,7 @@ private fun ControlDock(vm: CameraViewModel) {
                 ) {
                     Text("Probar voz")
                 }
+                Text(vm.aiStatus, style = MaterialTheme.typography.labelSmall, color = TextLow, textAlign = TextAlign.Center)
             }
         }
     }
