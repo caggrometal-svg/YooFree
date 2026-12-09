@@ -77,7 +77,24 @@ android {
     }
 }
 
+val personModel = file("src/main/assets/lite-model_efficientdet_lite0_detection_metadata_1.tflite")
+val downloadPersonModel by tasks.registering {
+    outputs.file(personModel)
+    doLast {
+        if (!personModel.exists()) {
+            personModel.parentFile.mkdirs()
+            val modelUrl = java.net.URL("https://storage.googleapis.com/download.tensorflow.org/models/tflite/task_library/object_detection/rpi/lite-model_efficientdet_lite0_detection_metadata_1.tflite")
+            modelUrl.openStream().use { input -> personModel.outputStream().use { output -> input.copyTo(output) } }
+            check(personModel.length() > 1_000_000L) { "Object detector model download is incomplete" }
+        }
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(downloadPersonModel)
+}
+
 dependencies {
+    implementation("org.tensorflow:tensorflow-lite-task-vision:0.4.4")
     testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
