@@ -78,7 +78,9 @@ class YooseeTalkback(
                 output.write(header)
                 output.write(ByteArray(FRAME_PREFIX_BYTES))
                 output.write(payload)
+                output.flush()
                 offset += size
+                if (offset < pcm.size) Thread.sleep(20L)
             }
             output.flush()
             true
