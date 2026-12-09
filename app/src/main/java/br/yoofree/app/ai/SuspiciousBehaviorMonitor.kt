@@ -119,11 +119,17 @@ class SuspiciousBehaviorMonitor(
         }
 
         // Evita acumular indefinidamente identidades que ya no aparecen.
-        val latest = observations.maxOfOrNull { it.timestampMillis }
-        if (latest != null) {
-            people.entries.removeAll { latest - it.value.lastSeenAt > MAX_TRACK_GAP_MILLIS * 2 }
-        }
+        observations.maxOfOrNull { it.timestampMillis }?.let(::advanceTime)
         return alerts
+    }
+
+    /** Limpia identidades incluso cuando el detector no encuentra personas. */
+    @Synchronized
+    fun advanceTime(nowMillis: Long) {
+        people.entries.removeAll {
+            nowMillis < it.value.lastSeenAt ||
+                nowMillis - it.value.lastSeenAt > MAX_TRACK_GAP_MILLIS * 2
+        }
     }
 
     private fun emitAllowed(state: PersonState, type: AlertType, now: Long): Boolean {
