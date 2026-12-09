@@ -21,7 +21,9 @@ class SuspiciousBehaviorMonitorTest {
         monitor.observe(listOf(obs(1_000, 0.1f, 0.1f)))
         monitor.observe(listOf(obs(2_000, 0.5f, 0.5f)))
         monitor.observe(listOf(obs(3_000, 0.1f, 0.1f)))
-        val alerts = monitor.observe(listOf(obs(4_000, 0.5f, 0.5f)))
+        monitor.observe(listOf(obs(4_000, 0.5f, 0.5f)))
+        monitor.observe(listOf(obs(5_000, 0.1f, 0.1f)))
+        val alerts = monitor.observe(listOf(obs(6_000, 0.5f, 0.5f)))
         assertEquals(SuspiciousBehaviorMonitor.AlertType.REPEATED_APPROACH, alerts.single().type)
     }
 
