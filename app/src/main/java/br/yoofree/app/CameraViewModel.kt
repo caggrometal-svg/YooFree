@@ -1,14 +1,19 @@
 package br.yoofree.app
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
+import android.view.TextureView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import br.yoofree.app.net.LanScanner
+import br.yoofree.app.ai.PersonFrameDetector
+import br.yoofree.app.ai.SuspiciousBehaviorMonitor
+import java.util.concurrent.Executors
 
 /**
  * Guarda a sessao da camera fora da Activity, para sobreviver a rotacao de tela
@@ -32,6 +37,9 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     var scanning by mutableStateOf(false)
     var foundHosts by mutableStateOf(listOf<String>())
     var audioOn by mutableStateOf(true)
+    var aiEnabled by mutableStateOf(true)
+    var aiStatus by mutableStateOf("IA local activa")
+    var aiLastAlert by mutableStateOf("")
 
     /** Câmera de cabeça pra baixo: inverte os comandos PTZ. */
     var ptzInvert by mutableStateOf(false)
@@ -45,7 +53,48 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     private var session: CameraSession? = null
     private var currentSurface: Surface? = null
+    private var textureView: TextureView? = null
+    private val aiExecutor = Executors.newSingleThreadExecutor()
+    private var personDetector: PersonFrameDetector? = null
+    private val behaviorMonitor = SuspiciousBehaviorMonitor(
+        zone = SuspiciousBehaviorMonitor.NormalizedZone(0.25f, 0.20f, 0.75f, 0.95f),
+        longStayMillis = 30_000L,
+        approachWindowMillis = 120_000L,
+        repeatedApproaches = 3,
+    )
+    @Volatile private var aiFramePending = false
     @Volatile private var foreground = true
+
+    fun setTextureView(view: TextureView?) { textureView = view }
+
+    /** Captura un fotograma del RTSP ya renderizado y lo analiza localmente. */
+    fun analyzeCurrentFrame() {
+        if (!aiEnabled || !connected || !streaming || aiFramePending) return
+        val bitmap = runCatching { textureView?.getBitmap(640, 360) }.getOrNull() ?: return
+        aiFramePending = true
+        aiExecutor.execute {
+            try {
+                val detector = personDetector ?: PersonFrameDetector(getApplication()).also { personDetector = it }
+                val now = System.currentTimeMillis()
+                val observations = detector.detect(bitmap, now).map {
+                    SuspiciousBehaviorMonitor.Observation(it.id, it.centerX, it.centerY, now)
+                }
+                val alerts = behaviorMonitor.observe(observations)
+                if (alerts.isNotEmpty()) main.post {
+                    alerts.forEach { alert ->
+                        aiLastAlert = alert.voicePhrase
+                        aiStatus = "Persona detectada: ${alert.type.name}"
+                        session?.announce(alert.voicePhrase)
+                    }
+                }
+            } catch (error: Exception) {
+                main.post { aiStatus = "IA: ${error.message ?: "error del detector"}" }
+            } finally {
+                bitmap.recycle()
+                aiFramePending = false
+            }
+        }
+    }
 
     fun setSurface(surface: Surface?) {
         currentSurface = surface
@@ -290,6 +339,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         cancelRepeat()
         session?.disconnect()
         session = null
+        aiExecutor.execute { personDetector?.close(); personDetector = null }
+        aiExecutor.shutdown()
     }
 
     private companion object {
