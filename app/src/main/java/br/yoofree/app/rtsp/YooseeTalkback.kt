@@ -42,10 +42,22 @@ class YooseeTalkback(
                 ).toByteArray(Charsets.US_ASCII)
             s.getOutputStream().write(request)
             s.getOutputStream().flush()
-            val response = ByteArray(2048)
-            val count = s.getInputStream().read(response)
-            val text = if (count > 0) String(response, 0, count, Charsets.US_ASCII) else ""
-            if (!text.contains("CSeq: 8", ignoreCase = true)) {
+            // TCP puede dividir la respuesta RTSP en varios paquetes. No asumir
+            // que una sola llamada read() contiene el encabezado completo.
+            val input = s.getInputStream()
+            val response = StringBuilder()
+            val buffer = ByteArray(1024)
+            var accepted = false
+            while (response.length < MAX_RESPONSE_BYTES) {
+                val count = input.read(buffer)
+                if (count <= 0) break
+                response.append(String(buffer, 0, count, Charsets.US_ASCII))
+                if (response.contains("CSeq: 8", ignoreCase = true)) {
+                    accepted = true
+                    break
+                }
+            }
+            if (!accepted) {
                 s.close()
                 false
             } else {
@@ -111,6 +123,7 @@ class YooseeTalkback(
     }
 
     companion object {
+        const val MAX_RESPONSE_BYTES = 8 * 1024
         const val FRAME_PCM_BYTES = 320
         const val FRAME_PREFIX_BYTES = 12
         const val FRAME_BYTES = FRAME_PCM_BYTES + FRAME_PREFIX_BYTES
