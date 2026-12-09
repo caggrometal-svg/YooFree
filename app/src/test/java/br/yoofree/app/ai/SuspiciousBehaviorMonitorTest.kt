@@ -10,6 +10,8 @@ class SuspiciousBehaviorMonitorTest {
     @Test fun longStayProducesOneAlert() {
         val monitor = SuspiciousBehaviorMonitor(zone, longStayMillis = 10_000)
         assertTrue(monitor.observe(listOf(obs(1_000, 0.5f, 0.5f))).isEmpty())
+        assertTrue(monitor.observe(listOf(obs(5_000, 0.5f, 0.5f))).isEmpty())
+        assertTrue(monitor.observe(listOf(obs(9_000, 0.5f, 0.5f))).isEmpty())
         val alerts = monitor.observe(listOf(obs(11_000, 0.5f, 0.5f)))
         assertEquals(1, alerts.size)
         assertEquals(SuspiciousBehaviorMonitor.AlertType.LONG_STAY, alerts.single().type)
