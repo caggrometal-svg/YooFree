@@ -90,7 +90,7 @@ class SuspiciousBehaviorMonitor(
                 now - state.entries.first() > approachWindowMillis
             ) state.entries.removeFirst()
 
-            if (!state.longStayAlerted && now - state.firstSeenAt >= longStayMillis) {
+            if (!state.longStayAlerted && inside && now - state.firstSeenAt >= longStayMillis) {
                 if (emitAllowed(state, AlertType.LONG_STAY, now)) {
                     alerts += Alert(
                         observation.personId, AlertType.LONG_STAY, now,
