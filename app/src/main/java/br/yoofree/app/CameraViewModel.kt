@@ -13,6 +13,7 @@ import androidx.lifecycle.AndroidViewModel
 import br.yoofree.app.net.LanScanner
 import br.yoofree.app.ai.PersonFrameDetector
 import br.yoofree.app.ai.AiEventStore
+import br.yoofree.app.ai.AiNotifier
 import br.yoofree.app.ai.SuspiciousBehaviorMonitor
 import java.util.concurrent.Executors
 
@@ -59,6 +60,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private val aiExecutor = Executors.newSingleThreadExecutor()
     private var personDetector: PersonFrameDetector? = null
     private val aiEventStore by lazy { AiEventStore(getApplication()) }
+    private val aiNotifier by lazy { AiNotifier(getApplication()) }
     private val behaviorMonitor = SuspiciousBehaviorMonitor(
         zone = SuspiciousBehaviorMonitor.NormalizedZone(0.25f, 0.20f, 0.75f, 0.95f),
         longStayMillis = 30_000L,
@@ -91,6 +93,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                             aiLastAlert = alert.voicePhrase
                             aiStatus = "Persona detectada: ${alert.type.name}"
                             aiEvents = (listOf(line + (if (image != null) " · captura guardada" else "")) + aiEvents).take(20)
+                            aiNotifier.notifyPerson(alert.voicePhrase, alert.timestampMillis.hashCode())
                             session?.announce(alert.voicePhrase)
                         }
                     }
