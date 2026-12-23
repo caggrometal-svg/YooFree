@@ -3,6 +3,7 @@ package br.yoofree.app
 import android.content.Context
 import br.yoofree.app.R
 import android.view.Surface
+import br.yoofree.app.ai.YooseeVoiceAnnouncer
 import br.yoofree.app.media.AudioPlayer
 import br.yoofree.app.media.Mp4Muxer
 import br.yoofree.app.media.VideoDecoder
@@ -26,6 +27,7 @@ class CameraSession(
     private val client = RtspClient(host, port, password = password, listener = this)
     private val decoder = VideoDecoder { onState(res.getString(R.string.status_error, it)) }
     private val audio = AudioPlayer()
+    private val voice = YooseeVoiceAnnouncer(context, host, port) { message -> onState(message) }
     private var muxer: Mp4Muxer? = null
     @Volatile private var sawError = false
 
@@ -61,6 +63,7 @@ class CameraSession(
     }
 
     fun disconnect() {
+        voice.close()
         client.stop()
         stopRecording()
         decoder.stop()
@@ -77,6 +80,9 @@ class CameraSession(
     }
 
     fun ptz(command: String) = client.sendPtz(command)
+
+    /** Envia uma frase sintetizada ao alto-falante da câmera, nunca ao celular. */
+    fun announce(phrase: String) = voice.announce(phrase)
 
     /** App em segundo plano segura as tentativas de reconexao (bateria). */
     fun setRetryAllowed(allowed: Boolean) = client.setRetryAllowed(allowed)

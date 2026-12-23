@@ -1,14 +1,21 @@
 package br.yoofree.app
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
+import android.view.TextureView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import br.yoofree.app.net.LanScanner
+import br.yoofree.app.ai.PersonFrameDetector
+import br.yoofree.app.ai.AiEventStore
+import br.yoofree.app.ai.AiNotifier
+import br.yoofree.app.ai.SuspiciousBehaviorMonitor
+import java.util.concurrent.Executors
 
 /**
  * Guarda a sessao da camera fora da Activity, para sobreviver a rotacao de tela
@@ -32,6 +39,10 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     var scanning by mutableStateOf(false)
     var foundHosts by mutableStateOf(listOf<String>())
     var audioOn by mutableStateOf(true)
+    var aiEnabled by mutableStateOf(true)
+    var aiStatus by mutableStateOf("IA local activa")
+    var aiLastAlert by mutableStateOf("")
+    var aiEvents by mutableStateOf(listOf<String>())
 
     /** Câmera de cabeça pra baixo: inverte os comandos PTZ. */
     var ptzInvert by mutableStateOf(false)
@@ -45,7 +56,57 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     private var session: CameraSession? = null
     private var currentSurface: Surface? = null
+    private var textureView: TextureView? = null
+    private val aiExecutor = Executors.newSingleThreadExecutor()
+    private var personDetector: PersonFrameDetector? = null
+    private val aiEventStore by lazy { AiEventStore(getApplication()) }
+    private val aiNotifier by lazy { AiNotifier(getApplication()) }
+    private val behaviorMonitor = SuspiciousBehaviorMonitor(
+        zone = SuspiciousBehaviorMonitor.NormalizedZone(0.25f, 0.20f, 0.75f, 0.95f),
+        longStayMillis = 30_000L,
+        approachWindowMillis = 120_000L,
+        repeatedApproaches = 3,
+    )
+    @Volatile private var aiFramePending = false
     @Volatile private var foreground = true
+
+    fun setTextureView(view: TextureView?) { textureView = view }
+
+    /** Captura un fotograma del RTSP ya renderizado y lo analiza localmente. */
+    fun analyzeCurrentFrame() {
+        if (!aiEnabled || !connected || !streaming || aiFramePending) return
+        val bitmap = runCatching { textureView?.getBitmap(640, 360) }.getOrNull() ?: return
+        aiFramePending = true
+        aiExecutor.execute {
+            try {
+                val detector = personDetector ?: PersonFrameDetector(getApplication()).also { personDetector = it }
+                val now = System.currentTimeMillis()
+                val observations = detector.detect(bitmap, now).map {
+                    SuspiciousBehaviorMonitor.Observation(it.id, it.centerX, it.centerY, now)
+                }
+                behaviorMonitor.advanceTime(now)
+                val alerts = behaviorMonitor.observe(observations)
+                if (alerts.isNotEmpty()) {
+                    alerts.forEach { alert ->
+                        val image = aiEventStore.record(bitmap, alert)
+                        val line = "${java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(alert.timestampMillis))} · ${alert.type.name}"
+                        main.post {
+                            aiLastAlert = alert.voicePhrase
+                            aiStatus = "Persona detectada: ${alert.type.name}"
+                            aiEvents = (listOf(line + (if (image != null) " · captura guardada" else "")) + aiEvents).take(20)
+                            aiNotifier.notifyPerson(alert.voicePhrase, alert.timestampMillis.hashCode())
+                            session?.announce(alert.voicePhrase)
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                main.post { aiStatus = "IA: ${error.message ?: "error del detector"}" }
+            } finally {
+                bitmap.recycle()
+                aiFramePending = false
+            }
+        }
+    }
 
     fun setSurface(surface: Surface?) {
         currentSurface = surface
@@ -119,6 +180,11 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun ptz(command: String) {
         session?.ptz(invertPtz(command))
+    }
+
+    /** Fala pelo alto-falante Yoosee; requer sesión de cámara conectada. */
+    fun announceCameraVoice(phrase: String = "Sonría para la foto") {
+        session?.announce(phrase)
     }
 
     /**
@@ -285,6 +351,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         cancelRepeat()
         session?.disconnect()
         session = null
+        aiExecutor.execute { personDetector?.close(); personDetector = null }
+        aiExecutor.shutdown()
     }
 
     private companion object {

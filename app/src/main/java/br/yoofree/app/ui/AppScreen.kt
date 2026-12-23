@@ -134,6 +134,7 @@ fun YooFreeApp(onThemeMode: (ThemeMode) -> Unit = {}) {
         context.applicationContext.getSharedPreferences("yoofree", Context.MODE_PRIVATE)
     }
     if (vm.host.isEmpty()) vm.host = prefs.getString("host", "") ?: ""
+    vm.aiEnabled = prefs.getBoolean("aiEnabled", true)
     if (vm.password.isEmpty()) vm.password = prefs.getString("pass", "") ?: ""
     vm.ptzInvert = prefs.getBoolean("ptzInvert", false)
     var showSettings by remember { mutableStateOf(false) }
@@ -495,7 +496,13 @@ private fun VideoSurface(
     rounded: Boolean = true,
     onSingleTap: (() -> Unit)? = null,
     onSurfaceReady: (Boolean) -> Unit,
-) {
+ ) {
+    LaunchedEffect(vm.connected, vm.streaming) {
+        while (vm.connected && vm.streaming) {
+            vm.analyzeCurrentFrame()
+            delay(1_000L)
+        }
+    }
     val shape = if (rounded) RoundedCornerShape(28.dp) else RectangleShape
     Box(
         modifier = modifier
@@ -529,6 +536,7 @@ private fun VideoSurface(
                 },
             factory = { ctx ->
                 TextureView(ctx).apply {
+                    vm.setTextureView(this)
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                         override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                             onSurfaceReady(true)
@@ -538,6 +546,7 @@ private fun VideoSurface(
                         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
 
                         override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                            vm.setTextureView(null)
                             // NAO libera o codec aqui: na rotacao/recomposicao o
                             // TextureView destroi o antigo ANTES de publicar o novo;
                             // se matarmos o decoder nesse instante, a tela fica preta
@@ -828,6 +837,18 @@ private fun ControlDock(vm: CameraViewModel) {
                         container = MaterialTheme.colorScheme.surfaceContainerHighest,
                         onClick = { vm.cycleRotation() },
                     )
+                }
+                OutlinedButton(
+                    onClick = { vm.announceCameraVoice("Sonría para la foto") },
+                    enabled = vm.connected,
+                    shape = CircleShape,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text("Probar voz")
+                }
+                Text(vm.aiStatus, style = MaterialTheme.typography.labelSmall, color = TextLow, textAlign = TextAlign.Center)
+                vm.aiEvents.take(2).forEach { event ->
+                    Text(event, style = MaterialTheme.typography.labelSmall, color = TextLow, textAlign = TextAlign.Center)
                 }
             }
         }
@@ -1133,6 +1154,24 @@ private fun SettingsSheet(
                     onCheckedChange = { on ->
                         vm.ptzInvert = on
                         prefs.edit().putBoolean("ptzInvert", on).apply()
+                    },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Detección IA local", color = TextHigh, style = MaterialTheme.typography.bodyMedium)
+                    Text("Personas, permanencia y aproximaciones repetidas", color = TextLow, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(
+                    checked = vm.aiEnabled,
+                    onCheckedChange = { enabled ->
+                        vm.aiEnabled = enabled
+                        vm.aiStatus = if (enabled) "IA local activa" else "IA local desactivada"
+                        prefs.edit().putBoolean("aiEnabled", enabled).apply()
                     },
                 )
             }

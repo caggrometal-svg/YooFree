@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/ai-camera-detection ]
   pull_request:
   workflow_dispatch:
     inputs:
