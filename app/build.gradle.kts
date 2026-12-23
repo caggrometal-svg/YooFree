@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.net.URL
 
 plugins {
     id("com.android.application")
@@ -83,7 +84,7 @@ val downloadPersonModel by tasks.registering {
     doLast {
         if (!personModel.exists()) {
             personModel.parentFile.mkdirs()
-            val modelUrl = java.net.URL("https://storage.googleapis.com/download.tensorflow.org/models/tflite/task_library/object_detection/rpi/lite-model_efficientdet_lite0_detection_metadata_1.tflite")
+            val modelUrl = URL("https://storage.googleapis.com/download.tensorflow.org/models/tflite/task_library/object_detection/rpi/lite-model_efficientdet_lite0_detection_metadata_1.tflite")
             modelUrl.openStream().use { input -> personModel.outputStream().use { output -> input.copyTo(output) } }
             check(personModel.length() > 1_000_000L) { "Object detector model download is incomplete" }
         }
